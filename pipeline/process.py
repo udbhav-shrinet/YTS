@@ -76,54 +76,40 @@ def download_video(url, work_dir, cookies=None):
         except Exception as ce:
             print(f"Cookie prep notice: {ce}")
 
-    base_opts = {
-        'outtmpl': out_template,
-        'noplaylist': True,
-        'merge_output_format': 'mp4',
-        'js_runtimes': {'node': {}},
-        'remote_components': ['ejs:github'],
-    }
-    if cookie_path and os.path.exists(cookie_path):
-        base_opts['cookiefile'] = cookie_path
-
-    configs = [
-        # Strategy 1: Default yt-dlp multi-client resolver with Node.js & EJS challenge solver
-        {
-            **base_opts,
-            'format': 'bestvideo+bestaudio/best',
-        },
-        # Strategy 2: Best unconstrained format (supports single-stream formats)
-        {
-            **base_opts,
-            'format': 'best',
-        },
-        # Strategy 3: visionos JS-less client (without cookies)
-        {
-            'outtmpl': out_template,
-            'noplaylist': True,
-            'merge_output_format': 'mp4',
-            'format': 'bestvideo+bestaudio/best',
-            'extractor_args': {
-                'youtube': {
-                    'player_client': ['visionos']
-                }
-            }
-        }
+    cmd_base = [
+        "yt-dlp",
+        "--no-playlist",
+        "--merge-output-format", "mp4",
+        "--js-runtimes", "node",
+        "-o", out_template,
     ]
 
+    strategies = []
+    # If cookies exist, try with cookies first
+    if cookie_path and os.path.exists(cookie_path):
+        strategies.append(cmd_base + ["--cookies", cookie_path, target_url])
+    # Fallback without cookies
+    strategies.append(cmd_base + [target_url])
+    # Fallback with visionos
+    strategies.append([
+        "yt-dlp",
+        "--no-playlist",
+        "--extractor-args", "youtube:player_client=visionos",
+        "--merge-output-format", "mp4",
+        "-o", out_template,
+        target_url
+    ])
+
     source_video = None
-    for idx, opts in enumerate(configs, 1):
-        print(f"Executing download configuration {idx}/{len(configs)}...")
-        try:
-            with yt_dlp.YoutubeDL(opts) as ydl:
-                ydl.download([target_url])
-            matching = [f for f in work_dir.glob("source.*") if f.is_file() and f.stat().st_size > 10000]
-            if matching:
-                source_video = matching[0]
-                print(f"Download configuration {idx} succeeded! File: {source_video.name} ({source_video.stat().st_size / 1024 / 1024:.2f} MB)")
-                break
-        except Exception as e:
-            print(f"Config {idx} warning: {repr(e)}")
+    for idx, cmd in enumerate(strategies, 1):
+        print(f"Executing download strategy {idx}/{len(strategies)}...")
+        res = run_cmd(cmd, check=False)
+        matching = [f for f in work_dir.glob("source.*") if f.is_file() and f.stat().st_size > 10000]
+        if matching:
+            source_video = matching[0]
+            print(f"Download strategy {idx} succeeded! File: {source_video.name} ({source_video.stat().st_size / 1024 / 1024:.2f} MB)")
+            break
+        print(f"Strategy {idx} notice: {res.stderr[:200] if res.stderr else res.stdout[:200]}")
 
     if not source_video:
         raise RuntimeError("Failed to retrieve video stream across all configurations.")

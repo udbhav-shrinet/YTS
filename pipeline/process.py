@@ -85,7 +85,17 @@ def download_video(url, work_dir, cookies=None):
     if cookie_path and os.path.exists(cookie_path):
         base_opts['cookiefile'] = cookie_path
     configs = [
-        # Strategy 1: visionos (JS-less client, requires NO cookies, downloads m3u8 streams on datacenter IPs)
+        # Strategy 1: Authenticated Web/Mweb client with cookies (bypasses bot verification)
+        {
+            **base_opts,
+            'format': 'bestvideo+bestaudio/best',
+            'extractor_args': {
+                'youtube': {
+                    'player_client': ['web', 'mweb']
+                }
+            }
+        },
+        # Strategy 2: visionos (JS-less client without cookies)
         {
             'outtmpl': out_template,
             'noplaylist': True,
@@ -98,28 +108,10 @@ def download_video(url, work_dir, cookies=None):
                 }
             }
         },
-        # Strategy 2: visionos best fallback
-        {
-            'outtmpl': out_template,
-            'noplaylist': True,
-            'merge_output_format': 'mp4',
-            'format': 'best',
-            'js_runtimes': {'node': {}},
-            'extractor_args': {
-                'youtube': {
-                    'player_client': ['visionos']
-                }
-            }
-        },
-        # Strategy 3: Authenticated clients with cookies (if cookies exist)
+        # Strategy 3: Best unconstrained format
         {
             **base_opts,
             'format': 'best',
-            'extractor_args': {
-                'youtube': {
-                    'player_client': ['web', 'mweb', 'android']
-                }
-            }
         }
     ]
 

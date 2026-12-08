@@ -28,18 +28,56 @@ def download_video(url, work_dir):
     source_mp4 = work_dir / "source.mp4"
     audio_wav = work_dir / "audio.wav"
 
-    # Use yt-dlp to download video up to 1080p
-    cmd = [
-        "yt-dlp",
-        "--no-playlist",
-        "-f", "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/best[height<=1080][ext=mp4]/best",
-        "--merge-output-format", "mp4",
-        "-o", str(source_mp4),
-        url
+    # Multi-strategy download to bypass YouTube datacenter bot detection
+    strategies = [
+        # Strategy 1: Android/iOS player clients (bypasses bot verification)
+        [
+            "yt-dlp",
+            "--no-playlist",
+            "--extractor-args", "youtube:player_client=android,ios,mweb,web",
+            "--no-check-certificates",
+            "-f", "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/best[height<=1080][ext=mp4]/best",
+            "--merge-output-format", "mp4",
+            "-o", str(source_mp4),
+            url
+        ],
+        # Strategy 2: Single stream iOS fallback
+        [
+            "yt-dlp",
+            "--no-playlist",
+            "--extractor-args", "youtube:player_client=ios,android",
+            "--no-check-certificates",
+            "-f", "best[ext=mp4]/best",
+            "-o", str(source_mp4),
+            url
+        ],
+        # Strategy 3: Generic fallback
+        [
+            "yt-dlp",
+            "--no-playlist",
+            "-f", "best",
+            "--merge-output-format", "mp4",
+            "-o", str(source_mp4),
+            url
+        ]
     ]
-    run_cmd(cmd)
+
+    success = False
+    last_err = ""
+    for idx, cmd in enumerate(strategies, 1):
+        print(f"Executing download strategy {idx}/{len(strategies)}...")
+        res = run_cmd(cmd, check=False)
+        if res.returncode == 0 and source_mp4.exists() and source_mp4.stat().st_size > 5000:
+            success = True
+            print(f"Download strategy {idx} succeeded! File size: {source_mp4.stat().st_size / 1024 / 1024:.2f} MB")
+            break
+        last_err = res.stderr or res.stdout
+
+    if not success:
+        raise RuntimeError(f"All yt-dlp download strategies failed. Last error: {last_err}")
 
     # Extract 16kHz mono audio for Whisper
+    print("Extracting 16kHz mono audio track for Whisper...")
     run_cmd([
         "ffmpeg", "-y", "-i", str(source_mp4),
         "-vn", "-acodec", "pcm_s16le", "-ar", "16000", "-ac", "1",

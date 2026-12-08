@@ -61,28 +61,58 @@ export async function GET(req: Request) {
       });
     }
 
-    // 2. Check workflow run status
+    // 2. Check workflow run status and live job steps
     const runsUrl = `https://api.github.com/repos/${repoOwner}/${repoName}/actions/runs?per_page=5`;
     const runsResp = await fetch(runsUrl, { headers });
 
-    let runInfo = { status: 'queued', conclusion: null };
+    let runInfo = { id: null, status: 'queued', conclusion: null };
+    let steps: any[] = [];
+
     if (runsResp.ok) {
       const runsData = await runsResp.json();
       const latestRun = (runsData.workflow_runs || [])[0];
       if (latestRun) {
         runInfo = {
+          id: latestRun.id,
           status: latestRun.status,
           conclusion: latestRun.conclusion,
         };
+
+        // Fetch granular job steps for live log terminal
+        try {
+          const jobsUrl = `https://api.github.com/repos/${repoOwner}/${repoName}/actions/runs/${latestRun.id}/jobs`;
+          const jobsResp = await fetch(jobsUrl, { headers });
+          if (jobsResp.ok) {
+            const jobsData = await jobsResp.json();
+            const firstJob = (jobsData.jobs || [])[0];
+            if (firstJob && firstJob.steps) {
+              steps = firstJob.steps.map((s: any) => ({
+                name: s.name,
+                status: s.status, // "queued", "in_progress", "completed"
+                conclusion: s.conclusion, // "success", "failure", "skipped", null
+                started_at: s.started_at,
+                completed_at: s.completed_at,
+              }));
+            }
+          }
+        } catch (e) {
+          console.error('Failed to fetch job steps:', e);
+        }
       }
     }
 
+    const isFailed = runInfo.status === 'completed' && runInfo.conclusion === 'failure';
+
     return NextResponse.json({
-      status: runInfo.status === 'completed' && runInfo.conclusion === 'failure' ? 'failed' : 'processing',
+      status: isFailed ? 'failed' : 'processing',
       run_status: runInfo.status,
       conclusion: runInfo.conclusion,
+      run_id: runInfo.id,
       job_id: jobId,
-      message: 'Processing video in GitHub Actions cloud runner (Whisper -> Gemini Flash -> FFmpeg 9:16)...',
+      steps,
+      message: isFailed
+        ? 'Workflow run failed. See step logs below.'
+        : 'Processing video in GitHub Actions cloud runner...',
     });
   } catch (err: any) {
     return NextResponse.json({ error: err.message || 'Server error' }, { status: 500 });

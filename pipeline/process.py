@@ -30,28 +30,38 @@ def download_video(url, work_dir):
 
     # Multi-strategy download to bypass YouTube datacenter bot detection
     strategies = [
-        # Strategy 1: Android/iOS player clients (bypasses bot verification)
+        # Strategy 1: tv_embedded & android_creator (bypasses datacenter blocks completely)
         [
             "yt-dlp",
             "--no-playlist",
-            "--extractor-args", "youtube:player_client=android,ios,mweb,web",
+            "--extractor-args", "youtube:player_client=tv_embedded,android_creator",
             "--no-check-certificates",
             "-f", "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/best[height<=1080][ext=mp4]/best",
             "--merge-output-format", "mp4",
             "-o", str(source_mp4),
             url
         ],
-        # Strategy 2: Single stream iOS fallback
+        # Strategy 2: tv_embedded single best stream
         [
             "yt-dlp",
             "--no-playlist",
-            "--extractor-args", "youtube:player_client=ios,android",
+            "--extractor-args", "youtube:player_client=tv_embedded",
             "--no-check-certificates",
             "-f", "best[ext=mp4]/best",
             "-o", str(source_mp4),
             url
         ],
-        # Strategy 3: Generic fallback
+        # Strategy 3: android_creator fallback
+        [
+            "yt-dlp",
+            "--no-playlist",
+            "--extractor-args", "youtube:player_client=android_creator",
+            "--no-check-certificates",
+            "-f", "best[ext=mp4]/best",
+            "-o", str(source_mp4),
+            url
+        ],
+        # Strategy 4: Generic direct video fetch (for non-YouTube URLs)
         [
             "yt-dlp",
             "--no-playlist",
@@ -164,23 +174,28 @@ CRITICAL RETENTION RULES:
   }}
 ]
 """
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={gemini_key}"
+            models_to_try = ["gemini-2.5-flash", "gemini-1.5-flash", "gemini-flash-latest"]
             payload = {"contents": [{"parts": [{"text": prompt}]}]}
-            resp = requests.post(url, json=payload, timeout=30)
-            if resp.status_code == 200:
-                raw_text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
-                # Clean json markdown fences
-                cleaned = raw_text.strip()
-                if cleaned.startswith("```json"):
-                    cleaned = cleaned[7:]
-                if cleaned.startswith("```"):
-                    cleaned = cleaned[3:]
-                if cleaned.endswith("```"):
-                    cleaned = cleaned[:-3]
-                clips = json.loads(cleaned.strip())
-                if isinstance(clips, list) and len(clips) > 0:
-                    print(f"Gemini returned {len(clips)} viral clips!")
-                    return clips[:max_clips]
+            for model_name in models_to_try:
+                try:
+                    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={gemini_key}"
+                    resp = requests.post(url, json=payload, timeout=20)
+                    if resp.status_code == 200:
+                        raw_text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
+                        cleaned = raw_text.strip()
+                        if cleaned.startswith("```json"):
+                            cleaned = cleaned[7:]
+                        if cleaned.startswith("```"):
+                            cleaned = cleaned[3:]
+                        if cleaned.endswith("```"):
+                            cleaned = cleaned[:-3]
+                        clips = json.loads(cleaned.strip())
+                        if isinstance(clips, list) and len(clips) > 0:
+                            print(f"Gemini ({model_name}) returned {len(clips)} viral clips!")
+                            return clips[:max_clips]
+                except Exception as m_err:
+                    print(f"Model {model_name} attempt: {m_err}")
+                    continue
         except Exception as e:
             print(f"[WARN] Gemini scoring failed: {e}. Falling back to heuristic arc detector.")
 

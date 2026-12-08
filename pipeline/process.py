@@ -80,6 +80,7 @@ def download_video(url, work_dir, cookies=None):
         'outtmpl': out_template,
         'noplaylist': True,
         'merge_output_format': 'mp4',
+        'impersonate': 'chrome',
         'js_runtimes': {'node': {}},
         'remote_components': ['ejs:github'],
     }

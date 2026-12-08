@@ -81,27 +81,23 @@ def download_video(url, work_dir, cookies=None):
         'noplaylist': True,
         'merge_output_format': 'mp4',
         'js_runtimes': {'node': {}},
+        'remote_components': ['ejs:github'],
     }
     if cookie_path and os.path.exists(cookie_path):
         base_opts['cookiefile'] = cookie_path
+
     configs = [
-        # Strategy 1: Authenticated Web/Mweb client with cookies (bypasses bot verification)
+        # Strategy 1: Default yt-dlp multi-client resolver with Node.js & EJS challenge solver
         {
             **base_opts,
             'format': 'bestvideo+bestaudio/best',
-            'extractor_args': {
-                'youtube': {
-                    'player_client': ['web', 'mweb']
-                }
-            }
         },
-        # Strategy 2: visionos (JS-less client without cookies)
+        # Strategy 2: visionos JS-less client (without cookies)
         {
             'outtmpl': out_template,
             'noplaylist': True,
             'merge_output_format': 'mp4',
             'format': 'bestvideo+bestaudio/best',
-            'js_runtimes': {'node': {}},
             'extractor_args': {
                 'youtube': {
                     'player_client': ['visionos']

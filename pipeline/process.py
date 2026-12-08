@@ -79,8 +79,8 @@ def download_video(url, work_dir, cookies=None):
     cmd_base = [
         "yt-dlp",
         "--no-playlist",
+        "--remote-components", "ejs:github",
         "--merge-output-format", "mp4",
-        "--js-runtimes", "node",
         "-o", out_template,
     ]
 
@@ -94,6 +94,7 @@ def download_video(url, work_dir, cookies=None):
     strategies.append([
         "yt-dlp",
         "--no-playlist",
+        "--remote-components", "ejs:github",
         "--extractor-args", "youtube:player_client=visionos",
         "--merge-output-format", "mp4",
         "-o", out_template,

@@ -80,6 +80,7 @@ def download_video(url, work_dir, cookies=None):
         'outtmpl': out_template,
         'noplaylist': True,
         'merge_output_format': 'mp4',
+        'js_runtimes': {'node': {}},
     }
     if cookie_path and os.path.exists(cookie_path):
         base_opts['cookiefile'] = cookie_path

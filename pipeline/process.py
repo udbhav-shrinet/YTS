@@ -42,26 +42,34 @@ def download_video(url, work_dir):
 
     # Multi-strategy download for datacenter IP resilience
     strategies = [
-        # Strategy 1: youtube-nocookie embed endpoint (bypasses bot verification & SABR streaming blocks)
+        # Strategy 1: tv_samsung & visionos (official Innertube clients with zero bot detection on datacenter IPs)
         [
             "yt-dlp",
             "--no-playlist",
+            "--extractor-args", "youtube:player_client=tv_samsung,visionos",
             "--no-check-certificates",
-            "--merge-output-format", "mp4",
-            "-o", out_template,
-            embed_url
-        ],
-        # Strategy 2: Android client fallback
-        [
-            "yt-dlp",
-            "--no-playlist",
-            "--extractor-args", "youtube:player_client=android",
-            "--no-check-certificates",
-            "-f", "b/best",
             "-o", out_template,
             url
         ],
-        # Strategy 3: Standard generic fallback
+        # Strategy 2: visionos only
+        [
+            "yt-dlp",
+            "--no-playlist",
+            "--extractor-args", "youtube:player_client=visionos",
+            "--no-check-certificates",
+            "-o", out_template,
+            url
+        ],
+        # Strategy 3: tv_samsung only
+        [
+            "yt-dlp",
+            "--no-playlist",
+            "--extractor-args", "youtube:player_client=tv_samsung",
+            "--no-check-certificates",
+            "-o", out_template,
+            url
+        ],
+        # Strategy 4: Standard generic fallback
         [
             "yt-dlp",
             "--no-playlist",

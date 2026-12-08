@@ -23,42 +23,45 @@ def run_cmd(cmd, check=True):
         raise RuntimeError(f"Command failed with code {res.returncode}: {res.stderr}")
     return res
 
+import re
+
+def normalize_youtube_url(url):
+    m = re.search(r'(?:v=|\/shorts\/|\/embed\/|youtu\.be\/)([a-zA-Z0-9_-]{11})', url)
+    if m:
+        return f"https://www.youtube-nocookie.com/embed/{m.group(1)}"
+    return url
+
 def download_video(url, work_dir):
     print(f"[1/5] Downloading video from {url}...")
     work_dir.mkdir(parents=True, exist_ok=True)
     out_template = str(work_dir / "source.%(ext)s")
     audio_wav = work_dir / "audio.wav"
 
+    embed_url = normalize_youtube_url(url)
+    print(f"Target streaming endpoint: {embed_url}")
+
     # Multi-strategy download for datacenter IP resilience
     strategies = [
-        # Strategy 1: tv_embedded, mediaconnect, android_creator (bypasses datacenter blocks)
+        # Strategy 1: youtube-nocookie embed endpoint (bypasses bot verification & SABR streaming blocks)
         [
             "yt-dlp",
             "--no-playlist",
-            "--extractor-args", "youtube:player_client=tv_embedded,mediaconnect,android_creator",
             "--no-check-certificates",
+            "--merge-output-format", "mp4",
             "-o", out_template,
-            url
+            embed_url
         ],
-        # Strategy 2: tv_embedded only
+        # Strategy 2: Android client fallback
         [
             "yt-dlp",
             "--no-playlist",
-            "--extractor-args", "youtube:player_client=tv_embedded",
+            "--extractor-args", "youtube:player_client=android",
             "--no-check-certificates",
+            "-f", "b/best",
             "-o", out_template,
             url
         ],
-        # Strategy 3: android_creator
-        [
-            "yt-dlp",
-            "--no-playlist",
-            "--extractor-args", "youtube:player_client=android_creator",
-            "--no-check-certificates",
-            "-o", out_template,
-            url
-        ],
-        # Strategy 4: standard generic fallback
+        # Strategy 3: Standard generic fallback
         [
             "yt-dlp",
             "--no-playlist",

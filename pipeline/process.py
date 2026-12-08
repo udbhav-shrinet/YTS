@@ -348,10 +348,11 @@ def render_shorts(source_mp4, transcript, clips, output_dir):
         # 3. Overlay foreground over blurred background
         # 4. Burn ASS subtitles
         # 5. Loudnorm audio normalization (-14 LUFS)
-        vf_filter = (
+        filter_complex = (
             f"[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=25:25[bg];"
             f"[0:v]scale=1080:1920:force_original_aspect_ratio=decrease[fg];"
-            f"[bg][fg]overlay=(W-w)/2:(H-h)/2,subtitles='{ass_path.name}'"
+            f"[bg][fg]overlay=(W-w)/2:(H-h)/2,subtitles='{ass_path.name}'[v];"
+            f"[0:a]loudnorm=I=-14:LRA=11:TP=-1.5[a]"
         )
 
         cmd = [
@@ -359,8 +360,9 @@ def render_shorts(source_mp4, transcript, clips, output_dir):
             "-ss", str(start),
             "-to", str(end),
             "-i", str(source_mp4.resolve()),
-            "-vf", vf_filter,
-            "-af", "loudnorm=I=-14:LRA=11:TP=-1.5",
+            "-filter_complex", filter_complex,
+            "-map", "[v]",
+            "-map", "[a]",
             "-c:v", "libx264",
             "-preset", "fast",
             "-crf", "22",

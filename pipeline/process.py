@@ -24,11 +24,12 @@ def run_cmd(cmd, check=True):
     return res
 
 import re
+import yt_dlp
 
 def normalize_youtube_url(url):
     m = re.search(r'(?:v=|\/shorts\/|\/embed\/|youtu\.be\/)([a-zA-Z0-9_-]{11})', url)
     if m:
-        return f"https://www.youtube-nocookie.com/embed/{m.group(1)}"
+        return f"https://www.youtube.com/watch?v={m.group(1)}"
     return url
 
 def download_video(url, work_dir):
@@ -37,53 +38,58 @@ def download_video(url, work_dir):
     out_template = str(work_dir / "source.%(ext)s")
     audio_wav = work_dir / "audio.wav"
 
-    embed_url = normalize_youtube_url(url)
-    print(f"Target streaming endpoint: {embed_url}")
+    target_url = normalize_youtube_url(url)
 
-    # Multi-strategy download for datacenter IP resilience
-    strategies = [
-        # Strategy 1: embed iframe endpoint (bypasses all bot verification & SABR streaming blocks)
-        [
-            "yt-dlp",
-            "--no-playlist",
-            "--no-check-certificates",
-            "-o", out_template,
-            embed_url
-        ],
-        # Strategy 2: tv_samsung & visionos on embed URL
-        [
-            "yt-dlp",
-            "--no-playlist",
-            "--extractor-args", "youtube:player_client=tv_samsung,visionos",
-            "--no-check-certificates",
-            "-o", out_template,
-            embed_url
-        ],
-        # Strategy 3: Standard generic on raw URL
-        [
-            "yt-dlp",
-            "--no-playlist",
-            "-o", out_template,
-            url
-        ]
+    # Multi-strategy download via yt_dlp Python API for full datacenter resilience
+    configs = [
+        # Strategy 1: tv_samsung & visionos Innertube clients (zero bot checks on cloud IPs)
+        {
+            'format': 'bestvideo+bestaudio/best',
+            'outtmpl': out_template,
+            'noplaylist': True,
+            'merge_output_format': 'mp4',
+            'extractor_args': {
+                'youtube': {
+                    'player_client': ['tv_samsung', 'visionos']
+                }
+            }
+        },
+        # Strategy 2: visionos only
+        {
+            'format': 'bestvideo+bestaudio/best',
+            'outtmpl': out_template,
+            'noplaylist': True,
+            'merge_output_format': 'mp4',
+            'extractor_args': {
+                'youtube': {
+                    'player_client': ['visionos']
+                }
+            }
+        },
+        # Strategy 3: Default unconstrained format
+        {
+            'format': 'best',
+            'outtmpl': out_template,
+            'noplaylist': True,
+        }
     ]
 
-    download_success = False
     source_video = None
-    for idx, cmd in enumerate(strategies, 1):
-        print(f"Executing download strategy {idx}/{len(strategies)}...")
-        res = run_cmd(cmd, check=False)
-        # Find any downloaded source file regardless of container (.mp4, .webm, .mkv)
-        matching = [f for f in work_dir.glob("source.*") if f.is_file() and f.stat().st_size > 10000]
-        if matching:
-            source_video = matching[0]
-            download_success = True
-            print(f"Download strategy {idx} succeeded! File: {source_video.name} ({source_video.stat().st_size / 1024 / 1024:.2f} MB)")
-            break
-        print(f"Strategy {idx} notice: {res.stderr[:160] if res.stderr else res.stdout[:160]}")
+    for idx, opts in enumerate(configs, 1):
+        print(f"Executing download configuration {idx}/{len(configs)}...")
+        try:
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                ydl.download([target_url])
+            matching = [f for f in work_dir.glob("source.*") if f.is_file() and f.stat().st_size > 10000]
+            if matching:
+                source_video = matching[0]
+                print(f"Download configuration {idx} succeeded! File: {source_video.name} ({source_video.stat().st_size / 1024 / 1024:.2f} MB)")
+                break
+        except Exception as e:
+            print(f"Config {idx} warning: {e}")
 
-    if not download_success or not source_video:
-        raise RuntimeError("All yt-dlp download strategies failed to retrieve video.")
+    if not source_video:
+        raise RuntimeError("Failed to retrieve video stream across all configurations.")
 
     # Extract 16kHz mono audio for Whisper
     print(f"Extracting 16kHz mono audio track from {source_video.name} for Whisper...")

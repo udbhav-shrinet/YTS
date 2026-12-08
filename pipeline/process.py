@@ -24,10 +24,12 @@ def run_cmd(cmd, check=True):
     return res
 
 import re
+import urllib.parse
 import yt_dlp
 
 def normalize_youtube_url(url):
-    m = re.search(r'(?:v=|\/shorts\/|\/embed\/|youtu\.be\/)([a-zA-Z0-9_-]{11})', url)
+    decoded = urllib.parse.unquote(url)
+    m = re.search(r'(?:v=|/shorts/|/embed/|youtu\.be/)([a-zA-Z0-9_-]{11})', decoded)
     if m:
         return f"https://www.youtube.com/watch?v={m.group(1)}"
     return url

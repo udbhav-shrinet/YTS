@@ -228,6 +228,18 @@ export default function HomePage() {
     }
   };
 
+  const handleUrlChange = (val: string) => {
+    let clean = val.trim();
+    try {
+      const decoded = decodeURIComponent(clean);
+      const m = decoded.match(/(?:v=|\/shorts\/|\/embed\/|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
+      if (m && m[1]) {
+        clean = `https://www.youtube.com/watch?v=${m[1]}`;
+      }
+    } catch (e) {}
+    setVideoUrl(clean);
+  };
+
   const activeClip = clips[selectedClipIndex] || clips[0];
 
   return (
@@ -331,7 +343,7 @@ export default function HomePage() {
                 required
                 placeholder="Paste YouTube video or podcast link..."
                 value={videoUrl}
-                onChange={(e) => setVideoUrl(e.target.value)}
+                onChange={(e) => handleUrlChange(e.target.value)}
                 disabled={loading}
                 className="w-full bg-transparent text-sm text-zinc-100 placeholder:text-zinc-600 focus:outline-none py-2"
               />

@@ -5,8 +5,15 @@ export async function POST(req: Request) {
     const body = await req.json();
     const { video_url, max_clips = 3, github_token, cookies } = body;
 
-    if (!video_url) {
-      return NextResponse.json({ error: 'video_url is required' }, { status: 400 });
+    let cleanUrl = video_url.trim();
+    try {
+      const decoded = decodeURIComponent(cleanUrl);
+      const match = decoded.match(/(?:v=|\/shorts\/|\/embed\/|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
+      if (match && match[1]) {
+        cleanUrl = `https://www.youtube.com/watch?v=${match[1]}`;
+      }
+    } catch (e) {
+      // keep original if decoding fails
     }
 
     const token = github_token || process.env.GITHUB_TOKEN;
@@ -33,7 +40,7 @@ export async function POST(req: Request) {
       body: JSON.stringify({
         event_type: 'process_video',
         client_payload: {
-          video_url,
+          video_url: cleanUrl,
           job_id: jobId,
           max_clips: String(max_clips),
           cookies: cookies || '',

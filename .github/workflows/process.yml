@@ -53,21 +53,29 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r pipeline/requirements.txt
 
-      - name: Extract Job Parameters
+      - name: Extract Job Parameters & Setup Auth
         id: params
+        env:
+          DEFAULT_COOKIES: ${{ secrets.YOUTUBE_COOKIES }}
         run: |
           if [ "${{ github.event_name }}" = "repository_dispatch" ]; then
             echo "VIDEO_URL=${{ github.event.client_payload.video_url }}" >> $GITHUB_ENV
             echo "JOB_ID=${{ github.event.client_payload.job_id }}" >> $GITHUB_ENV
             echo "MAX_CLIPS=${{ github.event.client_payload.max_clips || '3' }}" >> $GITHUB_ENV
-            if [ -n "${{ github.event.client_payload.cookies }}" ]; then
-              echo "${{ github.event.client_payload.cookies }}" > cookies.txt
-              echo "COOKIES_ARG=--cookies cookies.txt" >> $GITHUB_ENV
-            fi
+            CUSTOM_COOKIES="${{ github.event.client_payload.cookies }}"
           else
             echo "VIDEO_URL=${{ github.event.inputs.video_url }}" >> $GITHUB_ENV
             echo "JOB_ID=${{ github.event.inputs.job_id || 'manual' }}" >> $GITHUB_ENV
             echo "MAX_CLIPS=${{ github.event.inputs.max_clips || '3' }}" >> $GITHUB_ENV
+            CUSTOM_COOKIES=""
+          fi
+
+          if [ -n "$CUSTOM_COOKIES" ]; then
+            echo "$CUSTOM_COOKIES" > cookies.txt
+            echo "COOKIES_ARG=--cookies cookies.txt" >> $GITHUB_ENV
+          elif [ -n "$DEFAULT_COOKIES" ]; then
+            echo "$DEFAULT_COOKIES" > cookies.txt
+            echo "COOKIES_ARG=--cookies cookies.txt" >> $GITHUB_ENV
           fi
 
       - name: Run Clipping Pipeline

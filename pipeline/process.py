@@ -122,7 +122,7 @@ def download_video(url, work_dir, cookies=None):
         "-vn", "-acodec", "pcm_s16le", "-ar", "16000", "-ac", "1",
         str(audio_wav)
     ])
-    return source_video, audio_wav
+    return source_video.resolve(), audio_wav.resolve()
 
 def transcribe_audio(audio_wav):
     print("[2/5] Transcribing audio with faster-whisper (word timestamps)...")
@@ -203,12 +203,12 @@ CRITICAL RETENTION RULES:
   }}
 ]
 """
-            models_to_try = ["gemini-2.5-flash", "gemini-1.5-flash", "gemini-flash-latest"]
+            models_to_try = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"]
             payload = {"contents": [{"parts": [{"text": prompt}]}]}
             for model_name in models_to_try:
                 try:
                     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={gemini_key}"
-                    resp = requests.post(url, json=payload, timeout=20)
+                    resp = requests.post(url, json=payload, timeout=60)
                     if resp.status_code == 200:
                         raw_text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
                         cleaned = raw_text.strip()
@@ -351,14 +351,14 @@ def render_shorts(source_mp4, transcript, clips, output_dir):
         vf_filter = (
             f"[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=25:25[bg];"
             f"[0:v]scale=1080:1920:force_original_aspect_ratio=decrease[fg];"
-            f"[bg][fg]overlay=(W-w)/2:(H-h)/2,subtitles={ass_path.name}"
+            f"[bg][fg]overlay=(W-w)/2:(H-h)/2,subtitles='{ass_path.name}'"
         )
 
         cmd = [
             "ffmpeg", "-y",
             "-ss", str(start),
             "-to", str(end),
-            "-i", str(source_mp4),
+            "-i", str(source_mp4.resolve()),
             "-vf", vf_filter,
             "-af", "loudnorm=I=-14:LRA=11:TP=-1.5",
             "-c:v", "libx264",
@@ -366,7 +366,7 @@ def render_shorts(source_mp4, transcript, clips, output_dir):
             "-crf", "22",
             "-c:a", "aac",
             "-b:a", "192k",
-            str(out_mp4)
+            out_mp4.name
         ]
         
         # Run ffmpeg with workdir set to output_dir so subtitles relative filename works

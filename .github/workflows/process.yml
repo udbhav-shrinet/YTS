@@ -60,6 +60,10 @@ jobs:
             echo "VIDEO_URL=${{ github.event.client_payload.video_url }}" >> $GITHUB_ENV
             echo "JOB_ID=${{ github.event.client_payload.job_id }}" >> $GITHUB_ENV
             echo "MAX_CLIPS=${{ github.event.client_payload.max_clips || '3' }}" >> $GITHUB_ENV
+            if [ -n "${{ github.event.client_payload.cookies }}" ]; then
+              echo "${{ github.event.client_payload.cookies }}" > cookies.txt
+              echo "COOKIES_ARG=--cookies cookies.txt" >> $GITHUB_ENV
+            fi
           else
             echo "VIDEO_URL=${{ github.event.inputs.video_url }}" >> $GITHUB_ENV
             echo "JOB_ID=${{ github.event.inputs.job_id || 'manual' }}" >> $GITHUB_ENV
@@ -74,6 +78,7 @@ jobs:
             --url "$VIDEO_URL" \
             --job-id "$JOB_ID" \
             --max-clips "$MAX_CLIPS" \
+            $COOKIES_ARG \
             --output-dir "./output"
 
       - name: Publish Rendered Shorts as GitHub Release

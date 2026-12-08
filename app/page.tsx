@@ -58,6 +58,7 @@ export default function HomePage() {
   const [videoUrl, setVideoUrl] = useState('');
   const [maxClips, setMaxClips] = useState(3);
   const [githubToken, setGithubToken] = useState('');
+  const [ytCookies, setYtCookies] = useState('');
   const [showSettings, setShowSettings] = useState(false);
 
   const [loading, setLoading] = useState(false);
@@ -153,6 +154,7 @@ export default function HomePage() {
           video_url: videoUrl.trim(),
           max_clips: maxClips,
           github_token: githubToken.trim() || undefined,
+          cookies: ytCookies.trim() || undefined,
         }),
       });
 
@@ -288,6 +290,18 @@ export default function HomePage() {
                 value={githubToken}
                 onChange={(e) => setGithubToken(e.target.value)}
                 className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-1.5 text-zinc-200 focus:outline-none focus:border-purple-500"
+              />
+            </div>
+            <div>
+              <label className="text-zinc-400 block mb-1">
+                YouTube Cookies / Netscape Format (Optional — for restricted or bot-gated videos):
+              </label>
+              <textarea
+                rows={3}
+                placeholder="Paste Netscape cookies.txt content here to bypass YouTube datacenter checks..."
+                value={ytCookies}
+                onChange={(e) => setYtCookies(e.target.value)}
+                className="w-full bg-zinc-950 border border-zinc-800 rounded-lg p-2 text-zinc-200 font-mono text-[11px] focus:outline-none focus:border-purple-500"
               />
             </div>
           </div>

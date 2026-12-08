@@ -32,22 +32,49 @@ def normalize_youtube_url(url):
         return f"https://www.youtube.com/watch?v={m.group(1)}"
     return url
 
-def download_video(url, work_dir):
+def download_video(url, work_dir, cookies=None):
     print(f"[1/5] Downloading video from {url}...")
     work_dir.mkdir(parents=True, exist_ok=True)
     out_template = str(work_dir / "source.%(ext)s")
     audio_wav = work_dir / "audio.wav"
 
+    # Non-YouTube direct video streams (e.g. MP4, Dropbox, Google Drive, Streamable)
+    if not ("youtube.com" in url or "youtu.be" in url):
+        print("Direct video stream detected. Fetching with FFmpeg...")
+        source_direct = work_dir / "source.mp4"
+        run_cmd(["ffmpeg", "-y", "-i", url, "-c", "copy", str(source_direct)])
+        run_cmd([
+            "ffmpeg", "-y", "-i", str(source_direct),
+            "-vn", "-acodec", "pcm_s16le", "-ar", "16000", "-ac", "1",
+            str(audio_wav)
+        ])
+        return source_direct, audio_wav
+
     target_url = normalize_youtube_url(url)
 
+    cookie_path = None
+    if cookies and os.path.exists(cookies):
+        cookie_path = cookies
+    elif os.getenv("YOUTUBE_COOKIES"):
+        cookie_path = str(work_dir / "cookies.txt")
+        with open(cookie_path, "w") as cf:
+            cf.write(os.getenv("YOUTUBE_COOKIES") or "")
+
     # Multi-strategy download via yt_dlp Python API for full datacenter resilience
+    base_opts = {
+        'outtmpl': out_template,
+        'noplaylist': True,
+        'merge_output_format': 'mp4',
+    }
+    if cookie_path:
+        base_opts['cookiefile'] = cookie_path
+        print(f"Applying authenticated YouTube cookies from {cookie_path}...")
+
     configs = [
         # Strategy 1: tv_samsung & visionos Innertube clients (zero bot checks on cloud IPs)
         {
+            **base_opts,
             'format': 'bestvideo+bestaudio/best',
-            'outtmpl': out_template,
-            'noplaylist': True,
-            'merge_output_format': 'mp4',
             'extractor_args': {
                 'youtube': {
                     'player_client': ['tv_samsung', 'visionos']
@@ -56,10 +83,8 @@ def download_video(url, work_dir):
         },
         # Strategy 2: visionos only
         {
+            **base_opts,
             'format': 'bestvideo+bestaudio/best',
-            'outtmpl': out_template,
-            'noplaylist': True,
-            'merge_output_format': 'mp4',
             'extractor_args': {
                 'youtube': {
                     'player_client': ['visionos']
@@ -68,9 +93,8 @@ def download_video(url, work_dir):
         },
         # Strategy 3: Default unconstrained format
         {
+            **base_opts,
             'format': 'best',
-            'outtmpl': out_template,
-            'noplaylist': True,
         }
     ]
 
@@ -368,6 +392,7 @@ def main():
     parser.add_argument("--url", required=True, help="YouTube or video URL")
     parser.add_argument("--job-id", default="local", help="Job ID")
     parser.add_argument("--gemini-key", default=os.getenv("GEMINI_API_KEY", ""), help="Gemini API Key")
+    parser.add_argument("--cookies", default=None, help="Path to YouTube cookies.txt")
     parser.add_argument("--max-clips", type=int, default=3, help="Max clips to extract")
     parser.add_argument("--output-dir", default="./output", help="Output directory")
 
@@ -377,7 +402,7 @@ def main():
     output_dir = Path(args.output_dir)
 
     try:
-        source_mp4, audio_wav = download_video(args.url, work_dir)
+        source_mp4, audio_wav = download_video(args.url, work_dir, cookies=args.cookies)
         transcript = transcribe_audio(audio_wav)
         clips = score_hooks_gemini(transcript, args.gemini_key, args.max_clips)
         rendered_clips = render_shorts(source_mp4, transcript, clips, output_dir)

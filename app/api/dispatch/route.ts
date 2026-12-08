@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server';
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    const { video_url, max_clips = 3, github_token } = body;
+    const { video_url, max_clips = 3, github_token, cookies } = body;
 
     if (!video_url) {
       return NextResponse.json({ error: 'video_url is required' }, { status: 400 });
@@ -36,6 +36,7 @@ export async function POST(req: Request) {
           video_url,
           job_id: jobId,
           max_clips: String(max_clips),
+          cookies: cookies || '',
         },
       }),
     });

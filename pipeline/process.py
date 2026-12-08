@@ -80,7 +80,6 @@ def download_video(url, work_dir, cookies=None):
         'outtmpl': out_template,
         'noplaylist': True,
         'merge_output_format': 'mp4',
-        'impersonate': 'chrome',
         'js_runtimes': {'node': {}},
         'remote_components': ['ejs:github'],
     }
@@ -93,7 +92,12 @@ def download_video(url, work_dir, cookies=None):
             **base_opts,
             'format': 'bestvideo+bestaudio/best',
         },
-        # Strategy 2: visionos JS-less client (without cookies)
+        # Strategy 2: Best unconstrained format (supports single-stream formats)
+        {
+            **base_opts,
+            'format': 'best',
+        },
+        # Strategy 3: visionos JS-less client (without cookies)
         {
             'outtmpl': out_template,
             'noplaylist': True,
@@ -104,11 +108,6 @@ def download_video(url, work_dir, cookies=None):
                     'player_client': ['visionos']
                 }
             }
-        },
-        # Strategy 3: Best unconstrained format
-        {
-            **base_opts,
-            'format': 'best',
         }
     ]
 
@@ -124,7 +123,7 @@ def download_video(url, work_dir, cookies=None):
                 print(f"Download configuration {idx} succeeded! File: {source_video.name} ({source_video.stat().st_size / 1024 / 1024:.2f} MB)")
                 break
         except Exception as e:
-            print(f"Config {idx} warning: {e}")
+            print(f"Config {idx} warning: {repr(e)}")
 
     if not source_video:
         raise RuntimeError("Failed to retrieve video stream across all configurations.")

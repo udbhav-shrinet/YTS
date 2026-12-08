@@ -84,32 +84,42 @@ def download_video(url, work_dir, cookies=None):
     }
     if cookie_path and os.path.exists(cookie_path):
         base_opts['cookiefile'] = cookie_path
-
     configs = [
-        # Strategy 1: tv_samsung & visionos Innertube clients (zero bot checks on cloud IPs)
+        # Strategy 1: visionos (JS-less client, requires NO cookies, downloads m3u8 streams on datacenter IPs)
         {
-            **base_opts,
+            'outtmpl': out_template,
+            'noplaylist': True,
+            'merge_output_format': 'mp4',
             'format': 'bestvideo+bestaudio/best',
-            'extractor_args': {
-                'youtube': {
-                    'player_client': ['tv_samsung', 'visionos']
-                }
-            }
-        },
-        # Strategy 2: visionos only
-        {
-            **base_opts,
-            'format': 'bestvideo+bestaudio/best',
+            'js_runtimes': {'node': {}},
             'extractor_args': {
                 'youtube': {
                     'player_client': ['visionos']
                 }
             }
         },
-        # Strategy 3: Default unconstrained format
+        # Strategy 2: visionos best fallback
+        {
+            'outtmpl': out_template,
+            'noplaylist': True,
+            'merge_output_format': 'mp4',
+            'format': 'best',
+            'js_runtimes': {'node': {}},
+            'extractor_args': {
+                'youtube': {
+                    'player_client': ['visionos']
+                }
+            }
+        },
+        # Strategy 3: Authenticated clients with cookies (if cookies exist)
         {
             **base_opts,
             'format': 'best',
+            'extractor_args': {
+                'youtube': {
+                    'player_client': ['web', 'mweb', 'android']
+                }
+            }
         }
     ]
 

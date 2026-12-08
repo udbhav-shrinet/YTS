@@ -25,75 +25,73 @@ def run_cmd(cmd, check=True):
 
 def download_video(url, work_dir):
     print(f"[1/5] Downloading video from {url}...")
-    source_mp4 = work_dir / "source.mp4"
+    work_dir.mkdir(parents=True, exist_ok=True)
+    out_template = str(work_dir / "source.%(ext)s")
     audio_wav = work_dir / "audio.wav"
 
-    # Multi-strategy download to bypass YouTube datacenter bot detection
+    # Multi-strategy download for datacenter IP resilience
     strategies = [
-        # Strategy 1: tv_embedded & android_creator (bypasses datacenter blocks completely)
+        # Strategy 1: tv_embedded, mediaconnect, android_creator (bypasses datacenter blocks)
         [
             "yt-dlp",
             "--no-playlist",
-            "--extractor-args", "youtube:player_client=tv_embedded,android_creator",
+            "--extractor-args", "youtube:player_client=tv_embedded,mediaconnect,android_creator",
             "--no-check-certificates",
-            "-f", "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/best[height<=1080][ext=mp4]/best",
-            "--merge-output-format", "mp4",
-            "-o", str(source_mp4),
+            "-o", out_template,
             url
         ],
-        # Strategy 2: tv_embedded single best stream
+        # Strategy 2: tv_embedded only
         [
             "yt-dlp",
             "--no-playlist",
             "--extractor-args", "youtube:player_client=tv_embedded",
             "--no-check-certificates",
-            "-f", "best[ext=mp4]/best",
-            "-o", str(source_mp4),
+            "-o", out_template,
             url
         ],
-        # Strategy 3: android_creator fallback
+        # Strategy 3: android_creator
         [
             "yt-dlp",
             "--no-playlist",
             "--extractor-args", "youtube:player_client=android_creator",
             "--no-check-certificates",
-            "-f", "best[ext=mp4]/best",
-            "-o", str(source_mp4),
+            "-o", out_template,
             url
         ],
-        # Strategy 4: Generic direct video fetch (for non-YouTube URLs)
+        # Strategy 4: standard generic fallback
         [
             "yt-dlp",
             "--no-playlist",
-            "-f", "best",
-            "--merge-output-format", "mp4",
-            "-o", str(source_mp4),
+            "-o", out_template,
             url
         ]
     ]
 
-    success = False
-    last_err = ""
+    download_success = False
+    source_video = None
     for idx, cmd in enumerate(strategies, 1):
         print(f"Executing download strategy {idx}/{len(strategies)}...")
         res = run_cmd(cmd, check=False)
-        if res.returncode == 0 and source_mp4.exists() and source_mp4.stat().st_size > 5000:
-            success = True
-            print(f"Download strategy {idx} succeeded! File size: {source_mp4.stat().st_size / 1024 / 1024:.2f} MB")
+        # Find any downloaded source file regardless of container (.mp4, .webm, .mkv)
+        matching = [f for f in work_dir.glob("source.*") if f.is_file() and f.stat().st_size > 10000]
+        if matching:
+            source_video = matching[0]
+            download_success = True
+            print(f"Download strategy {idx} succeeded! File: {source_video.name} ({source_video.stat().st_size / 1024 / 1024:.2f} MB)")
             break
-        last_err = res.stderr or res.stdout
+        print(f"Strategy {idx} notice: {res.stderr[:160] if res.stderr else res.stdout[:160]}")
 
-    if not success:
-        raise RuntimeError(f"All yt-dlp download strategies failed. Last error: {last_err}")
+    if not download_success or not source_video:
+        raise RuntimeError("All yt-dlp download strategies failed to retrieve video.")
 
     # Extract 16kHz mono audio for Whisper
-    print("Extracting 16kHz mono audio track for Whisper...")
+    print(f"Extracting 16kHz mono audio track from {source_video.name} for Whisper...")
     run_cmd([
-        "ffmpeg", "-y", "-i", str(source_mp4),
+        "ffmpeg", "-y", "-i", str(source_video),
         "-vn", "-acodec", "pcm_s16le", "-ar", "16000", "-ac", "1",
         str(audio_wav)
     ])
-    return source_mp4, audio_wav
+    return source_video, audio_wav
 
 def transcribe_audio(audio_wav):
     print("[2/5] Transcribing audio with faster-whisper (word timestamps)...")
